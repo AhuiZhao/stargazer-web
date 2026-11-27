@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SkyView · 星空指星</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="skyview.css?v=2b0cb37f">
+</head>
+<body>
+
+<canvas id="skycanvas"></canvas>
+
+<!-- ===== 目标准星（goto 后标出目标星，天文准星样式） ===== -->
+<div id="marker" class="hidden">
+  <div class="m-corner c-tl"></div>
+  <div class="m-corner c-tr"></div>
+  <div class="m-corner c-bl"></div>
+  <div class="m-corner c-br"></div>
+  <div class="marker-label"></div>
+</div>
+
+<!-- ===== 顶部栏 ===== -->
+<div id="topbar">
+  <div id="brand">SkyView <span class="brand-sub">星空指星</span></div>
+  <div id="searchwrap">
+    <input id="search" type="text" placeholder="搜索星星… 如 织女 / Vega / HIP 91262" autocomplete="off">
+    <div id="search-results"></div>
+  </div>
+  <div id="meta">
+    <span id="loc-label"></span>
+    <span id="time-label"></span>
+  </div>
+</div>
+
+<!-- ===== 左侧工具栏 ===== -->
+<div id="toolbar">
+  <button class="tool-btn" data-key="cst-lines" title="星座连线">
+    <img src="icons/btn-cst-lines.svg" alt="星座连线">
+  </button>
+  <button class="tool-btn" data-key="cst-art" title="星座图案">
+    <img src="icons/btn-cst-art.svg" alt="星座图案">
+  </button>
+  <button class="tool-btn" data-key="atmosphere" title="大气">
+    <img src="icons/btn-atmosphere.svg" alt="大气">
+  </button>
+  <button class="tool-btn" data-key="landscape" title="地景">
+    <img src="icons/btn-landscape.svg" alt="地景">
+  </button>
+  <button class="tool-btn" data-key="azimuthal-grid" title="方位网格">
+    <img src="icons/btn-azimuthal-grid.svg" alt="方位网格">
+  </button>
+  <button class="tool-btn" data-key="equatorial-grid" title="赤道网格">
+    <img src="icons/btn-equatorial-grid.svg" alt="赤道网格">
+  </button>
+  <button class="tool-btn" data-key="dsos" title="深空天体">
+    <img src="icons/btn-nebulae.svg" alt="深空">
+  </button>
+  <div class="toolbar-sep"></div>
+  <button class="tool-btn" data-key="fullscreen" title="全屏">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+  </button>
+</div>
+
+<!-- ===== 右下选中信息卡 ===== -->
+<div id="info-card" class="hidden">
+  <!-- 天体真实影像（2026-11-11）：① 人工核对过的单星特写 index.json；
+       ② 其余常用星用项目自有 DSS2 巡天底片 fields.json（圆环标出该星）。
+       都没有则整块隐藏，不留空框、不显示破图。图片就位后淡入（见 skyview.css）。 -->
+  <div id="info-photo-wrap" class="hidden">
+    <img id="info-photo" alt="" decoding="async">
+    <div id="info-photo-ring" aria-hidden="true"></div>
+    <div id="info-photo-credit"></div>
+  </div>
+  <div id="info-name"></div>
+  <div id="info-const"></div>
+  <div class="info-row"><span>星等</span><b id="info-mag"></b></div>
+  <div class="info-row"><span>RA / Dec</span><b id="info-radec"></b></div>
+  <div class="info-row"><span>Az / Alt</span><b id="info-azalt"></b></div>
+  <!-- ★ 2026-09-29：「可见时段」这一行先不挂。见 skyview.js fillInfoCard 里的说明——
+       时基用"太阳中天≈正午"一验就不对，宁可不显示，也不给现场一个算错的时刻。 -->
+  <button id="info-goto" title="视野对准该星">对准</button>
+</div>
+
+<!-- ===== 左下角标 ===== -->
+<div id="hud">
+  <span id="fov-label"></span>
+</div>
+
+<!-- ===== 指星校准抽屉（默认收起，不挡星图） ===== -->
+<button id="cal-fab" title="指星校准（连接云台 / 多星校准 / 指星联动）">指星</button>
+
+<div id="cal-panel" class="hidden" aria-hidden="true">
+  <div class="cal-head">
+    <span class="cal-title">指星校准</span>
+    <button id="cal-close" class="cal-close" title="收起">×</button>
+  </div>
+
+  <div class="cal-sec">
+    <div class="cal-row">
+      <button id="cal-connect" class="cal-btn">连接云台</button>
+      <button id="cal-disconnect" class="cal-btn hidden">断开</button>
+    </div>
+    <div id="cal-status" class="cal-muted">未连接。需 Chrome/Edge + 蓝牙权限。</div>
+  </div>
+
+  <div id="cal-telemetry" class="cal-sec cal-muted hidden"></div>
+  <div class="cal-sep"></div>
+
+  <div id="cal-body">
+    <button id="cal-start" class="cal-btn cal-primary hidden">开始多星校准（4~6 颗）</button>
+
+    <div id="cal-step" class="hidden">
+      <div id="cal-recommend" class="cal-rec"></div>
+      <div class="cal-jog">
+        <div class="cal-jog-row"><button class="cal-jog-btn" data-jog="up" title="高度 +">▲</button></div>
+        <div class="cal-jog-row">
+          <button class="cal-jog-btn" data-jog="left" title="方位 -">◀</button>
+          <button class="cal-jog-btn" data-jog="down" title="高度 -">▼</button>
+          <button class="cal-jog-btn" data-jog="right" title="方位 +">▶</button>
+        </div>
+        <div class="cal-jog-step">
+          <button class="cal-jog-step-btn" data-step="1">1°</button>
+          <button class="cal-jog-step-btn on" data-step="5">5°</button>
+        </div>
+      </div>
+      <button id="cal-confirm" class="cal-btn cal-primary" disabled>确认第 1 星</button>
+      <div id="cal-list" class="cal-muted"></div>
+      <div id="cal-result" class="hidden">
+        <div id="cal-residuals" class="cal-res"></div>
+        <div id="cal-params" class="cal-muted"></div>
+        <button id="cal-save" class="cal-btn cal-primary">保存校准并启用</button>
+      </div>
+    </div>
+
+    <div id="cal-done" class="hidden">
+      <div id="cal-done-info"></div>
+      <label class="cal-link-toggle"><input type="checkbox" id="cal-link"> 指星联动：星图中心 = 云台目标</label>
+      <button id="cal-restart" class="cal-btn">重新校准</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 加载进度 ===== -->
+<div id="loading">
+  <div id="loading-text">SkyView 引擎加载中…</div>
+  <div id="loading-bar"><div id="loading-fill"></div></div>
+</div>
+
+<script type="module">
+  import StelWebEngine from './lib/stellarium-web-engine.js'
+  import * as CalMath from './lib/calibration-math.js'
+  window.StelWebEngine = StelWebEngine
+  window.CalMath = CalMath
+  window.dispatchEvent(new CustomEvent('skyview-engine-ready'))
+</script>
+<script src="data/common-names.js?v=082aacc3"></script>
+<script src="data/constellations.js?v=1da9e35c"></script>
+<script src="astro.js?v=fb5d6eeb"></script>
+<script src="ble.js?v=2c47401f"></script>
+<script src="skyview.js?v=87f6db59"></script>
+</body>
+</html>

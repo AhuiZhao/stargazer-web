@@ -1,0 +1,211 @@
+/* SkyView · 星空指星 —— 独立工程样式（宿主无关，暗色半透明 UI） */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: "PingFang SC", "Microsoft YaHei", Roboto, sans-serif; }
+canvas#skycanvas {
+  position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+  /* ★ 触摸设备：禁止浏览器手势吞掉拖拽事件（引擎绑了 touch 事件，需 touch-action:none 才收得到） */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hidden { display: none !important; }
+
+/* ===== 目标准星（四角括号准星，天文软件惯例） ===== */
+#marker { position: fixed; z-index: 9; pointer-events: none; transform: translate(-50%, -50%); }
+#marker .m-corner { position: absolute; width: 14px; height: 14px; border: 0 solid rgba(255, 90, 90, 0.95); }
+#marker .c-tl { left: -22px; top: -22px; border-left-width: 2px; border-top-width: 2px; border-top-left-radius: 3px; }
+#marker .c-tr { right: -22px; top: -22px; border-right-width: 2px; border-top-width: 2px; border-top-right-radius: 3px; }
+#marker .c-bl { left: -22px; bottom: -22px; border-left-width: 2px; border-bottom-width: 2px; border-bottom-left-radius: 3px; }
+#marker .c-br { right: -22px; bottom: -22px; border-right-width: 2px; border-bottom-width: 2px; border-bottom-right-radius: 3px; }
+#marker .marker-label {
+  position: absolute; left: 26px; top: -6px; white-space: nowrap;
+  color: #ffb3b3; font-size: 12px; text-shadow: 0 1px 3px #000;
+}
+
+/* ===== 顶部栏 ===== */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 10;
+  display: flex; align-items: center; gap: 16px; padding: 0 16px;
+  background: rgba(10, 14, 28, 0.72); backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+#brand { color: #fff; font-size: 15px; font-weight: 500; white-space: nowrap; }
+#brand .brand-sub { color: #8fa3c9; font-size: 12px; margin-left: 6px; }
+#searchwrap { position: relative; flex: 1; max-width: 380px; }
+#search {
+  width: 100%; height: 34px; padding: 0 12px; border-radius: 17px;
+  border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07);
+  color: #fff; font-size: 13px; outline: none;
+}
+#search:focus { border-color: #4d9fff; background: rgba(255,255,255,0.12); }
+#search-results {
+  position: absolute; top: 40px; left: 0; right: 0; z-index: 30;
+  background: rgba(16, 22, 40, 0.96); border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+  max-height: 320px; overflow-y: auto; display: none;
+}
+#search-results.open { display: block; }
+.sr-item { padding: 8px 12px; color: #dbe6ff; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.sr-item:hover, .sr-item.active { background: rgba(77,159,255,0.18); }
+.sr-item .sr-mag { color: #8fa3c9; font-size: 12px; white-space: nowrap; }
+.sr-empty { padding: 10px 12px; color: #8fa3c9; font-size: 12px; }
+#meta { margin-left: auto; display: flex; gap: 14px; color: #9fb0cc; font-size: 12px; white-space: nowrap; }
+
+/* ===== 左侧工具栏 ===== */
+#toolbar {
+  position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 10;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 6px; border-radius: 12px;
+  background: rgba(10, 14, 28, 0.72); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.tool-btn {
+  width: 40px; height: 40px; border: none; border-radius: 8px; cursor: pointer;
+  background: transparent; display: flex; align-items: center; justify-content: center;
+  opacity: 0.55; transition: opacity .15s, background .15s;
+}
+.tool-btn:hover { opacity: 1; background: rgba(255,255,255,0.1); }
+.tool-btn img { width: 24px; height: 24px; }
+.tool-btn svg { color: #dbe6ff; }
+.tool-btn.on { opacity: 1; background: rgba(77,159,255,0.25); box-shadow: inset 0 0 0 1px rgba(77,159,255,0.5); }
+.toolbar-sep { height: 1px; background: rgba(255,255,255,0.12); margin: 4px 2px; }
+
+/* ===== 选中信息卡 ===== */
+#info-card {
+  position: fixed; right: 14px; bottom: 14px; z-index: 10; width: 240px;
+  background: rgba(10, 14, 28, 0.85); backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 12px 14px;
+  color: #fff; overflow: hidden;
+  /* ★ 2026-11-11：卡片不再 display 硬切 —— 全局 .hidden 是 display:none，
+   *   那会让卡片「啪」地出现/消失（用户说的"太突兀"）。这里对 #info-card
+   *   单独覆盖成透明度+位移过渡，JS 仍然只 toggle .hidden，无需改调用方。 */
+  transition: opacity .22s ease, transform .22s ease;
+}
+#info-card.hidden {
+  display: block !important;
+  opacity: 0; visibility: hidden; transform: translateY(8px);
+  pointer-events: none;
+}
+#info-card:not(.hidden) { opacity: 1; visibility: visible; transform: none; }
+/* 换星时轻微淡入。★ 只在「真的换了天体」时重播（fillInfoCard 按身份去重），
+ * 引擎 change 回调按帧触发，若每帧重播就会看到卡片一直闪。 */
+@keyframes infoCardSwap { from { opacity: .82; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+#info-card.swap { animation: infoCardSwap .2s ease; }
+
+/* 照片区统一 1:1：换「特写 / 星野」不再改 aspect-ratio，卡片高度不跳变 */
+#info-photo-wrap {
+  position: relative; margin: -12px -14px 10px; overflow: hidden;
+  background: #04060d; aspect-ratio: 1 / 1;
+}
+#info-photo {
+  display: block; width: 100%; height: 100%; object-fit: contain;
+  opacity: 0; transition: opacity .35s ease;
+}
+#info-photo.on { opacity: 1; }
+/* DSS 星野模式：瓦片 512×512，容器 1:1，铺满后圆环百分比坐标才与像素一一对应 */
+#info-photo-wrap.field #info-photo { object-fit: fill; }
+#info-photo-ring {
+  position: absolute; width: 12%; aspect-ratio: 1;
+  border: 2px solid rgba(126, 220, 255, .92); border-radius: 50%;
+  box-shadow: 0 0 8px rgba(0, 0, 0, .9), inset 0 0 6px rgba(0, 0, 0, .6);
+  transform: translate(-50%, -50%); pointer-events: none;
+  opacity: 0; transition: opacity .35s ease;
+}
+#info-photo-ring.on { opacity: 1; }
+#info-photo-ring::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 3px; height: 3px; border-radius: 50%; background: #7edcff;
+  transform: translate(-50%, -50%);
+}
+#info-photo-credit {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 7px 4px;
+  font-size: 9px; line-height: 1.25; color: rgba(255,255,255,.55);
+  background: linear-gradient(transparent, rgba(0,0,0,.65));
+  pointer-events: none; text-align: right;
+}
+#info-name { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
+#info-const { font-size: 12px; color: #8fa3c9; margin-bottom: 8px; }
+.info-row { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; color: #9fb0cc; }
+.info-row b { color: #dbe6ff; font-weight: 400; text-align: right; }
+#info-goto {
+  width: 100%; margin-top: 10px; height: 30px; border: none; border-radius: 8px; cursor: pointer;
+  background: rgba(77,159,255,0.25); color: #dbe6ff; font-size: 13px;
+}
+#info-goto:hover { background: rgba(77,159,255,0.4); }
+
+/* ===== 左下角标 ===== */
+#hud {
+  position: fixed; left: 14px; bottom: 14px; z-index: 10;
+  color: #9fb0cc; font-size: 12px; background: rgba(10,14,28,0.6);
+  padding: 4px 10px; border-radius: 8px; backdrop-filter: blur(6px);
+}
+
+/* ===== 加载 ===== */
+#loading {
+  position: fixed; inset: 0; z-index: 100; background: #05070f;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  transition: opacity .5s;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading-text { color: #9fb0cc; font-size: 13px; }
+#loading-bar { width: 260px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
+#loading-fill { width: 0%; height: 100%; background: #4d9fff; transition: width .3s; }
+
+/* ===== 指星校准（右侧可折叠抽屉，半透明不挡星图） ===== */
+#cal-fab {
+  position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 11;
+  width: 44px; height: 88px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
+  background: rgba(10, 14, 28, 0.72); backdrop-filter: blur(8px);
+  color: #dbe6ff; font-size: 13px; cursor: pointer; writing-mode: vertical-lr;
+  letter-spacing: 2px; transition: background .15s;
+}
+#cal-fab:hover { background: rgba(77,159,255,0.3); }
+#cal-fab.on { background: rgba(77,159,255,0.35); box-shadow: inset 0 0 0 1px rgba(77,159,255,0.5); }
+
+#cal-panel {
+  position: fixed; right: 0; top: 52px; bottom: 0; width: 320px; z-index: 12;
+  background: rgba(10, 14, 28, 0.86); backdrop-filter: blur(12px);
+  border-left: 1px solid rgba(255,255,255,0.12);
+  display: flex; flex-direction: column; padding: 14px; gap: 10px; overflow-y: auto;
+  box-shadow: -8px 0 24px rgba(0,0,0,0.35);
+}
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-title { color: #fff; font-size: 14px; font-weight: 500; }
+.cal-close {
+  width: 26px; height: 26px; border: none; border-radius: 6px; cursor: pointer;
+  background: rgba(255,255,255,0.08); color: #dbe6ff; font-size: 15px; line-height: 1;
+}
+.cal-close:hover { background: rgba(255,255,255,0.18); }
+.cal-sec { display: flex; flex-direction: column; gap: 6px; }
+.cal-row { display: flex; gap: 8px; }
+.cal-btn {
+  flex: 1; height: 34px; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
+  background: rgba(255,255,255,0.07); color: #dbe6ff; font-size: 13px; cursor: pointer;
+}
+.cal-btn:hover:not(:disabled) { background: rgba(255,255,255,0.15); }
+.cal-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.cal-primary { background: rgba(77,159,255,0.28); border-color: rgba(77,159,255,0.5); }
+.cal-primary:hover:not(:disabled) { background: rgba(77,159,255,0.42); }
+.cal-muted { color: #8fa3c9; font-size: 12px; line-height: 1.5; }
+.cal-sep { height: 1px; background: rgba(255,255,255,0.1); }
+.cal-rec {
+  background: rgba(255,255,255,0.06); border-radius: 8px; padding: 8px 10px;
+  color: #dbe6ff; font-size: 13px; line-height: 1.6;
+}
+.cal-rec .cal-rec-name { font-size: 14px; font-weight: 500; color: #fff; }
+.cal-jog { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0; }
+.cal-jog-row { display: flex; gap: 6px; }
+.cal-jog-btn {
+  width: 44px; height: 36px; border: 1px solid rgba(255,255,255,0.15); border-radius: 8px;
+  background: rgba(255,255,255,0.06); color: #dbe6ff; font-size: 14px; cursor: pointer;
+}
+.cal-jog-btn:hover { background: rgba(255,255,255,0.16); }
+.cal-jog-step { display: flex; gap: 6px; margin-top: 2px; }
+.cal-jog-step-btn {
+  width: 40px; height: 24px; border: 1px solid rgba(255,255,255,0.12); border-radius: 6px;
+  background: transparent; color: #8fa3c9; font-size: 12px; cursor: pointer;
+}
+.cal-jog-step-btn.on { background: rgba(77,159,255,0.3); color: #dbe6ff; }
+.cal-res { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+.cal-res .res-ok { color: #9fe1cb; font-size: 12px; }
+.cal-res .res-bad { color: #f0997b; font-size: 12px; }
+.cal-link-toggle { display: flex; align-items: center; gap: 6px; color: #dbe6ff; font-size: 13px; margin: 6px 0; cursor: pointer; }

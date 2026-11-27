@@ -1,0 +1,20 @@
+[
+  {
+    "hip": 32349,
+    "zh": "天狼",
+    "file": "32349.jpg",
+    "caption": "哈勃空间望远镜拍摄的天狼星 A，左下小白点是它的白矮星伴星 B",
+    "source": "https://esahubble.org/images/heic0516a/",
+    "credit": "NASA, ESA, H. Bond (STScI), M. Barstow (Univ. of Leicester)",
+    "license": "CC BY 4.0 (ESA/Hubble)"
+  },
+  {
+    "hip": 27989,
+    "zh": "参宿四",
+    "file": "27989.jpg",
+    "caption": "赫歇尔红外望远镜拍摄的参宿四，外围是它吹出的尘埃壳层",
+    "source": "https://images.nasa.gov/details/PIA16680",
+    "credit": "ESA/Herschel/PACS/L. Decin et al.",
+    "license": "见来源页（ESA/Herschel）"
+  }
+]

@@ -1,0 +1,37 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# 星图瓦片与影像：纯二进制内容，确实不随版本变，可以长缓存
+/skyview/data/skydata/landscapes/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/skyview/data/skydata/surveys/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/skyview/data/photos/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# ★ 字体 / 引擎 / 星表数据：会随版本更新，必须回源校验（304）
+#   设成 immutable 会导致修好的字体永远不生效（实测：中文全变 ⊠）
+/skyview/fonts/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/skyview/lib/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/skyview/data/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# 入口与脚本：每次回源校验，避免发版后用户还跑旧代码
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/js/*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/lite/*
+  Cache-Control: public, max-age=0, must-revalidate

@@ -1,0 +1,818 @@
+/* =====================================================================
+ * Stargazer · 深空指挥舱 v2 —— 视觉与布局系统（2026-09-03 彻底重绘）
+ * ---------------------------------------------------------------------
+ * 设计目标：星图零遮挡（一切悬浮物收编）、信息分层清晰、暗夜可读。
+ * 布局原则：
+ *   1. 外壳 Grid 命名区域 + min-height:0；视口 100dvh（100vh 回退）
+ *   2. 星图全幅无覆盖：指向条是独立条带，操作舱开关在顶栏
+ *   3. 面板内部用容器查询按自身宽度自适应
+ *   4. 三档断点：竖屏平板（主）/ 横屏 / 窄屏手机
+ * ===================================================================== */
+
+/* ---------- 全局 .hidden（2026-09-21 补）----------
+ * ★ 这是一个存在了很久的 bug：宿主页面此前**没有**全局 .hidden 规则 —— app.css 里
+ *   只有两条限定作用域的（#settingsDrawer.hidden / #drawerBack.hidden），
+ *   #appLogPanel.hidden 靠 log.js 自己内联注入。于是设置重构时新加的
+ *   `.set-page.hidden` × 6 与 #aiAdv.hidden **完全没有生效** → 打开设置时
+ *   一级菜单和全部 6 个二级页全部堆叠显示（"校准参数"这种一屏就完的页面
+ *   也要滚近 2000px）。skyview.css 里本来就有这条全局规则，但它在 iframe 内，
+ *   管不到宿主页面。
+ * !important 是**必须的**：.hidden 是类选择器（0,1,0），压不过
+ *   #setMenu{display:flex} 这类 ID 选择器（1,0,0）——没有它 #setMenu.hidden 依然显形。 */
+.hidden { display: none !important; }
+
+/* ---------- 字体（2026-09-20 方向 A「精密仪器」）----------
+ * Barlow Semi Condensed（SIL OFL 1.1，本地打包 www/fonts/）：DIN 血统的紧缩
+ * 无衬线，是「仪器面板」气质的签名。Windows 有 Bahnschrift 可替代，但平板
+ * （Android）没有，所以必须自带。
+ * 中文仍走系统字体（CJK 字库太大不适合打包）——这恰好是想要的分工：
+ * 数字与拉丁标签拿到紧缩仪器感，汉字保持系统渲染的可读性。 */
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 400;
+  font-display: swap; src: url('../fonts/barlow-semi-condensed-400.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 500;
+  font-display: swap; src: url('../fonts/barlow-semi-condensed-500.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 600;
+  font-display: swap; src: url('../fonts/barlow-semi-condensed-600.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 700;
+  font-display: swap; src: url('../fonts/barlow-semi-condensed-700.woff2') format('woff2'); }
+
+/* ---------- 设计令牌 · 方向 A「精密仪器」（2026-09-20 全域换向）----------
+ * 起因：原「深空青 HUD」经 impeccable 的 AI Slop 判定命中 5 个典型指纹
+ *（青+深色+发光、等宽当技术感、卡片套卡片、无焦点、无记忆点）。
+ * 新方向的三条改变：
+ *   1. 炭黑 + 骨白 + 单一安全橙——移除青色与所有发光；
+ *   2. 零圆角 + 发丝线（旧的 6/5/4px 小圆角属于另一套语言）；
+ *   3. 语义三色按 ISO 3864：橙 = 动作/正面 · 黄 = 注意/降级 · 红 = 危险/急停。
+ *      （旧版把「主操作」和「警告」都压在同一个琥珀上，会把降级态读成好消息） */
+:root {
+  /* 表面：冷调炭黑四档，用亮度差而非阴影建立层级 */
+  --bg-0: #0B0C0E;
+  --bg-1: #131519;
+  --bg-2: #1A1D22;
+  --bg-3: #22262C;
+  --line: #24272D;
+  --line-2: #343941;
+
+  /* 文字层级（WCAG 实测，基线取最差表面 --bg-2 #1A1D22） */
+  --tx-hi: #F2F4F7;           /* 主数据/高亮 */
+  --tx: #A8AFBA;              /* 正文 */
+  --tx-mute: #6B7482;         /* 次要标签（必须可读） */
+  /* ★★ --tx-faint 只允许用于「非文字」：状态点、分隔、装饰性图形。★★ */
+  --tx-faint: #3A3F47;
+
+  /* 语义三色（ISO 3864 口径） */
+  --accent: #FF6A00;          /* 品牌强调 / 主操作 / 命中（正面） */
+  --accent-dim: rgba(255,106,0,.14);
+  --caution: #FFD23F;         /* 注意 / 降级：转动中、未校准 */
+  --caution-dim: rgba(255,210,63,.13);
+  --danger: #E5484D;          /* 危险：急停、错误、被拒 */
+  --danger-dim: rgba(229,72,77,.13);
+
+  /* 兼容别名：旧名继续可用，语义已重映射到新三色体系 */
+  --mint: var(--accent);  --mint-dim: var(--accent-dim);
+  --amber: var(--caution); --amber-dim: var(--caution-dim);
+  --red: var(--danger);   --red-dim: var(--danger-dim);
+
+  --user-bub: rgba(255,106,0,.10);
+  --ai-bub: #16181D;
+
+  --sans: 'Barlow Semi Condensed', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --display: 'Barlow Semi Condensed', 'Bahnschrift SemiCondensed', 'Arial Narrow', sans-serif;
+  --label: var(--sans);
+  --mono: 'Consolas', 'Cascadia Mono', ui-monospace, monospace;
+
+  --gap: clamp(8px, 1.2vmin, 14px);
+  --pad: clamp(10px, 1.5vmin, 16px);
+  --r-lg: 0px; --r-md: 0px; --r-sm: 0px;   /* 零圆角：仪器面板的方角语言 */
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: var(--bg-0);
+  color: var(--tx-hi);
+  font-family: var(--sans);
+  font-size: 14px;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ================= 外壳：Grid 命名区域（竖屏平板为主） ================= */
+#app {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-areas:
+    "top"
+    "sky"
+    "side";
+  grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--gap);
+  padding: calc(var(--pad) + var(--safe-t)) calc(var(--pad) + var(--safe-r))
+           calc(var(--pad) + var(--safe-b)) calc(var(--pad) + var(--safe-l));
+}
+
+/* 收起整个右侧：sky/指向条占满，侧栏隐藏（不预留任何占位条带） */
+#app.side-closed {
+  grid-template-areas:
+    "top"
+    "sky";
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#app.side-closed #rightCol { display: none; }
+/* 收起时顶栏的控制按钮高亮 + 箭头翻转，提示当前处于收起态 */
+#app.side-closed #sideToggle {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+#app.side-closed #sideToggle svg { transform: rotate(180deg); }
+#sideToggle svg { transition: transform .2s ease; }
+
+#topbar   { grid-area: top; }
+#leftCol  { grid-area: sky; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; min-height: 0; }
+#rightCol { grid-area: side; display: flex; flex-direction: column; gap: var(--gap); min-width: 0; min-height: 0; }
+
+/* ================= 顶栏 ================= */
+#topbar { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 2px; }
+#brand {
+  display: flex; align-items: center; gap: 9px;
+  font-family: var(--display); font-size: 19px; font-weight: 600;
+  letter-spacing: .4px; margin-right: 6px;
+}
+/* 品牌标记：十字丝（望远镜目镜里的十字线）——测角仪器的最小符号。
+ * 取代原来的「发光圆点」：发光正是 AI 界面的指纹之一，而十字丝是真正有出处的。 */
+.brand-mark { position: relative; width: 20px; height: 20px; flex: 0 0 20px; }
+.brand-mark::before, .brand-mark::after { content: ''; position: absolute; background: var(--accent); }
+.brand-mark::before { left: 9px; top: 0; width: 2px; height: 20px; }
+.brand-mark::after  { top: 9px; left: 0; height: 2px; width: 20px; }
+.chip {
+  display: inline-flex; align-items: center;
+  font-size: 12px; padding: 4px 11px; border-radius: 0;   /* L1：连接/定位状态，观众会看 */
+  background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--tx-mute); white-space: nowrap; cursor: pointer;
+  letter-spacing: .3px;
+}
+.chip.ok { color: var(--tx-hi); background: none; border-color: var(--accent); }
+.chip.ok::before { content: '◈ '; color: var(--accent); font-size: 10px; }
+#topbar .spacer { flex: 1; }
+#settingsBtn, #sideToggle {
+  width: 30px; height: 30px; border-radius: var(--r-md); cursor: pointer; flex-shrink: 0;
+  background: var(--bg-2); border: 1px solid var(--line-2); color: var(--tx-mute);
+  display: flex; align-items: center; justify-content: center;
+}
+#sideToggle { transition: background .15s, color .15s, border-color .15s; }
+#sideToggle:hover { background: var(--bg-3); color: var(--tx); }
+#settingsBtn:active, #sideToggle:active, .chip:active { background: var(--bg-3); }
+
+/* ================= 天空区：星图 + 指向条 ================= */
+#skyWrap {
+  position: relative; flex: 1; min-height: 0;
+  border-radius: 0; overflow: hidden;
+  border: 1px solid var(--line); background: var(--bg-0);
+}
+#skyWrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#skyLoad {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--tx-mute); background: var(--bg-0); z-index: 9; pointer-events: none;
+  font-size: 13px; letter-spacing: 1px; transition: opacity .4s;
+}
+
+/* 指向条：独立条带（绝不遮挡星图）
+ * ★ 字号分层规则（2026-09-20，来自「教学演示 / 观众一两米外」场景）：
+ *   L1 演示层（观众必须看清，≥15px）——目标星名、AZ/ALT 读数、连接与转动状态
+ *   L2 操作层（操作者贴脸看，11~13px）——偏差、星等、星座、次要标签
+ *   L3 装饰层（不可读也没关系，≤10px）——单位、序号、分隔性标签
+ *   新加文字前先归层，别把 L1 的信息塞进 L2/L3 的字号里。 */
+#pointBar {
+  flex-shrink: 0; display: flex; align-items: baseline; gap: 18px;
+  /* ★★ 高度必须恒定（2026-09-29）★★
+     旧版是 flex-wrap: wrap + min-height：内容一长就折到第二行，条高随之变化，
+     上方星图跟着变矮/变高。用户实测："左下面那个框高度会变，很影响观感"。
+     竖屏平板左侧栏只有约 670px，而「星名 + 偏差 + 星官·宿·星座·星等·条件」一行
+     根本放不下 —— 所以折行是**常态**而非例外，必须改成"不折行 + 固定高度 + 省略号"。
+     ★ 下方 #pointStar/#pointInfo 的 min-width:0 是 ellipsis 生效的前提，勿删。 */
+  flex-wrap: nowrap; height: 86px; min-height: 0; overflow: hidden;
+  padding: 13px 18px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 0;
+}
+/* hero 读数：AZ 为主（骨白），ALT 退一档（次级灰）——主次靠字重与明度拉开，
+ * 不靠颜色（颜色留给「动作」与「警告」）。 */
+#pointBar .rd { display: flex; align-items: baseline; gap: 8px; }
+#pointBar .rd .k { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--accent); }
+#pointBar .rd .v { font-family: var(--display); font-size: 54px; font-weight: 600;
+  line-height: .78; letter-spacing: -1px; color: var(--tx-hi); }
+#pointBar .rd .u { font-family: var(--mono); font-size: 15px; color: var(--tx-mute); }
+#pointBar .rd.alt .v { color: var(--tx); }
+.pb-sep { width: 1px; height: 34px; background: var(--line-2); align-self: center; }
+#pointStar { font-size: 17px; font-weight: 600; color: var(--accent); }   /* L1 演示层：目标星名 */
+/* ★ 语义色：!--accent 只用于「命中了」这种正面强调。空态与降级态必须换色，
+ *   否则「附近无亮星」「未校准」会读成重要好消息（教学演示里会误导观众）。 */
+#pointStar.muted { color: var(--tx-mute); font-weight: 500; }   /* 空态：附近无亮星 */
+#pointStar.warn  { color: var(--amber);   font-weight: 500; }   /* 降级态：未校准，指向不可信 */
+#pointBar .spacer { flex: 1 1 auto; min-width: 0; }
+#pointErr { font-family: var(--mono); font-size: 12px; color: var(--mint); }   /* 偏差：观众会问"准不准" */
+#pointInfo { font-size: 11px; color: var(--tx-mute); }
+/* 固定高度之后，放不下的内容必须能收 —— 一律可省略、不换行。
+   ★ min-width:0 是 flex 子项可收缩的前提，缺了 ellipsis 就不生效（只剩硬裁切）。 */
+#pointBar > span { min-width: 0; }
+#pointStar, #pointErr, #pointInfo {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#pointBar.offline #pointStar { color: var(--tx-mute); font-weight: 400; }
+
+/* ================= 右侧栏：两页切换（操作 / 对话） ================= */
+/* 页签改成「下划线式」而非胶囊分段：胶囊+填充底是消费级 App 的语言，
+ * 仪器面板用一条基线加一根强调下划线更贴方向 A。 */
+#rightTabs {
+  display: flex; gap: 0; flex-shrink: 0;
+  background: none; border: none; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 0;
+}
+.right-tab {
+  flex: 1; padding: 10px 0; border: none; border-radius: 0; cursor: pointer;
+  background: none; color: var(--tx-mute);
+  font-family: var(--display); font-size: 12.5px; font-weight: 600;
+  letter-spacing: 2.6px; border-bottom: 2px solid transparent;
+  transition: color .15s, border-color .15s;
+}
+.right-tab.on { background: none; color: var(--tx-hi); border-bottom-color: var(--accent); }
+.right-tab:not(.on):active { background: none; color: var(--tx); }
+/* 对话页未读点：不在对话页时收到新消息点亮 */
+.right-tab .unread {
+  display: none; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); margin-left: 6px; vertical-align: middle;
+  /* 发光已移除：方向 A 用纯色块表达"有新消息"，不用光晕 */
+}
+.right-tab.has-unread .unread { display: inline-block; }
+
+/* 页容器：一次只显示一页，各占满剩余高度 */
+.right-page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+.right-page.on { display: flex; }
+
+/* ================= 操作舱（操作页内容） ================= */
+/* #opsWrap 兼作容器查询宿主：操作舱变宽时「校准 + 手动控制」自动并排 */
+#opsWrap {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  container-type: inline-size;
+}
+/* 内容区：目标定位 / 校准 / 手动控制 同页堆叠、整体滚动（底部状态栏常驻不滚） */
+#opsInner {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap);
+  overflow-y: auto; overflow-x: hidden; padding: 2px;
+  scrollbar-width: thin; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+/* flex-shrink:0 —— 否则 flex 列容器会把内容压扁、溢出到框外，而不是出现滚动条 */
+#opsInner > * { flex-shrink: 0; }
+
+/* ---------- 操作页分区卡片（与 .panel 同视觉，一个卡片承载一个功能分区） ---------- */
+.ops-card {
+  background: var(--bg-1); border: 1px solid var(--line);
+  border-radius: var(--r-lg); padding: 10px 12px;
+  min-width: 0; display: flex; flex-direction: column;
+  container-type: inline-size;
+}
+.ops-card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-bottom: 8px;
+}
+.ops-card-head .hud-label { margin-bottom: 0; }
+.ops-card .goto-row { margin-top: 0; }
+
+/* 校准 + 手动控制：默认上下堆叠；操作舱够宽时左右并排（见下方容器查询） */
+#opsGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); min-height: 0; }
+
+/* ================= 面板（容器查询宿主） ================= */
+.panel {
+  background: var(--bg-1); border-radius: var(--r-lg);
+  border: 1px solid var(--line); padding: 12px 14px;
+  container-type: inline-size;
+  min-width: 0;
+}
+.panel-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-bottom: 10px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-title {
+  font-family: var(--display); font-size: 11px; font-weight: 600; color: var(--tx-mute);
+  letter-spacing: 2.6px; text-transform: uppercase; white-space: nowrap;
+}
+
+/* ---------- 分档切换 ---------- */
+.seg {
+  display: flex; background: var(--bg-0); border-radius: var(--r-lg);
+  padding: 2px; border: 1px solid var(--line); flex-shrink: 0;
+}
+.seg span { font-size: 12px; padding: 5px 14px; border-radius: var(--r-md); color: var(--tx-mute); cursor: pointer; white-space: nowrap; }
+.seg span.on { background: var(--bg-3); color: var(--accent); }
+
+/* ---------- D-Pad（2026-09-18 重设计） ----------
+ * 旧版实测问题（1000×1366 竖屏平板）：
+ *   1. 网格只占 109×150px，而卡片可用宽 208px —— 左右各空 50px，比例失衡；
+ *   2. 单个方向键 32×46px，宽度远低于 44px 触控下限；
+ *   3. 圆角 12px / 急停 10px，与设计令牌 --r-lg=6px 不一致（偏离 Figma 规范）；
+ *   4. AZ 读数被放在网格外下方，与中间格的 ALT 分裂成两处，需来回看；
+ *   5. 箭头看不出管哪个轴（AZ 还是 ALT）；
+ *   6. 未连接时按钮看起来照旧可点，点了却静默无反应。
+ * 新版：正方网格铺满卡片宽（单元格 ≈65-70px）、圆角与配色一律走令牌、
+ *       轴名内嵌按钮、双轴读数收进中心格、急停改描边式不再压过主体、
+ *       未连接时整块置灰并禁用指针事件。 */
+#dpad {
+  width: 100%; max-width: 232px; margin: 0 auto; aspect-ratio: 1 / 1;
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  gap: 6px;
+}
+.dbtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r-md);
+  color: var(--tx); cursor: pointer; touch-action: none;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.dbtn .dg { font-size: 19px; line-height: 1; }
+/* 轴名标签用 --tx-mute（次要文字令牌）：--tx-faint 在 --bg-2 上对比度太低，实测几乎看不清 */
+.dbtn .dl { font-family: var(--mono); font-size: 8px; letter-spacing: 1px; color: var(--tx-mute); }
+.dbtn:active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.dbtn:active .dl { color: var(--accent); }
+.dcenter {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: var(--bg-0); border: 1px solid var(--line); border-radius: var(--r-md);
+}
+.dcenter .coord { display: flex; align-items: baseline; gap: 4px; }
+.dcenter .k { font-family: var(--mono); font-size: 8px; letter-spacing: 1px; color: var(--tx-mute); }
+.dcenter .v { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+/* 急停 / 回零并排（见 index.html 注释）。共用按钮骨架，仅颜色/语义分开：
+   回零=中性描边（次级动作），急停=危险色（主控）。各占一半宽，热区仍 ≥44px。 */
+.ops-actions { display: flex; gap: 8px; margin-top: 10px; }
+.ops-actions > button {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0;
+  background: none; border-radius: 0; font-family: var(--sans);
+  font-size: 12px; letter-spacing: 4px; font-weight: 600; cursor: pointer;
+}
+#homeBtn { border: 1px solid var(--line); color: var(--tx-mute); position: relative; overflow: hidden; }
+#homeBtn:active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+/* 回零是长按 0.6s 触发（见 ui.js）：按下即高亮，并用 0.6s 填充条做进度反馈——
+   否则用户不知道要按多久、也不知道松手早了。填充用极低透明度的 accent-dim，
+   文字能从它上面透出来，不需要额外叠层。 */
+#homeBtn.holding { border-color: var(--accent); color: var(--accent); }
+#homeBtn.holding::after {
+  content: ''; position: absolute; inset: 0; background: var(--accent-dim);
+  transform-origin: left center; animation: homeHold .6s linear forwards; pointer-events: none;
+}
+@keyframes homeHold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ★ 「点星即讲」（2026-10-10）：顶栏状态钮，紧跟经纬度 —— 与 .chip 同规格但**可点**。
+   开着（ON）用强调色：它表示"这个功能正在生效"，不是警告（警告才用琥珀）。 */
+#clickTellBtn {
+  display: inline-flex; align-items: center; gap: 4px;
+  cursor: pointer; background: none;
+  border: 1px solid var(--line-2); color: var(--tx-mute);
+  font-family: var(--sans);
+}
+#clickTellBtn svg { flex: 0 0 auto; }
+#clickTellBtn.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+/* ★ 「急停」按钮已移除（2026-09-28）——改为一句话指路条（见 index.html 注释）。
+   它不再是"可点的安全动作"，而是"去关物理电源"的提示；样式刻意做成虚线中性色：
+   危险色不该再挂在一个已经不存在的能力上（否则等于暗示"按了它就能停"）。 */
+.ops-actions > .ops-note {
+  flex: 1 1 0; min-width: 0; min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 8px; text-align: center;
+  font-family: var(--sans); font-size: 11.5px; line-height: 1.35;
+  color: var(--tx-mute); border: 1px dashed rgba(255,255,255,.18); border-radius: 0;
+}
+
+/* 未连接云台：手动控制整块不可用（旧版看着可点、点了静默无反应） */
+/* 接管锁（见 index.html 注释）。刻意做成小开关而不是大按钮：它是**模式态**、
+   不是动作。ON 用强调色实心、OFF 只留发丝线，一眼能看出云台现在听谁的。 */
+#takeoverBtn {
+  background: none; border: 1px solid var(--line-2); border-radius: 0;
+  color: var(--tx-mute); font-family: var(--sans); font-size: 11px; letter-spacing: 2px;
+  padding: 4px 9px; min-height: 26px; cursor: pointer; flex: 0 0 auto;
+}
+#takeoverBtn.on { background: var(--accent); border-color: var(--accent); color: var(--bg-0); font-weight: 600; }
+#takeoverBtn:active { border-color: var(--accent); color: var(--accent); }
+
+#manualCard.off #dpad,
+#manualCard.off .ops-actions,
+#manualCard.off #takeoverBtn { opacity: .35; pointer-events: none; filter: saturate(.4); }
+/* 禁用态刻意保持低对比：这里是「不可用」的视觉语义，不是待阅读的信息 */
+#manualCard.off .dcenter .v { color: var(--tx-faint); }
+
+/* 手动控制（#manualCard）复用 .ops-card 视觉；D-Pad 尺寸见下方 D-Pad 段 */
+
+/* ---------- 校准卡 ---------- */
+.badge {
+  font-size: 10.5px; letter-spacing: 1.2px; padding: 4px 10px; border-radius: 0; margin-bottom: 10px; display: inline-block;
+  color: var(--amber); background: var(--amber-dim); letter-spacing: .5px;
+}
+.badge.ok { color: var(--mint); background: var(--mint-dim); }
+.cal-steps { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.cal-dot {
+  width: 22px; height: 22px; border-radius: 0; font-size: 11px; flex-shrink: 0;   /* 方角序号块 */
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-2); color: var(--tx-mute);
+}
+.cal-dot.active { background: var(--accent); border-color: var(--accent); color: var(--bg-0); font-weight: 600; }
+.cal-dot.done { background: var(--mint); border-color: var(--mint); color: var(--bg-0); }
+.cal-link { flex: 1; min-width: 8px; height: 1px; background: var(--line-2); }
+.cal-label { font-size: 11px; color: var(--tx-mute); white-space: nowrap; }
+.cal-label.active { color: var(--tx-hi); }
+.cal-samples { font-family: var(--mono); font-size: 10px; color: var(--tx-mute); margin-bottom: 8px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-main {
+  flex: 1; min-width: 72px; padding: 11px 0; border: none; border-radius: 0; cursor: pointer;
+  background: var(--accent); color: var(--bg-0); font-size: 13px; font-weight: 600;
+  font-family: var(--sans); letter-spacing: 1.2px;
+}
+.btn-main:disabled { opacity: .35; cursor: default; }
+.btn-main:not(:disabled):active { filter: brightness(1.1); }
+.btn-ghost {
+  flex: 1; min-width: 72px; padding: 10px 0; border-radius: var(--r-lg); cursor: pointer;
+  background: var(--bg-2); border: 1px solid var(--line-2);
+  color: var(--tx); font-size: 12px; font-family: var(--sans);
+}
+.btn-ghost:disabled { opacity: .35; cursor: default; }
+.btn-ghost:not(:disabled):active { background: var(--bg-3); }
+#calResult {
+  margin-top: 10px; display: none; padding: 8px 10px;
+  background: var(--bg-0); border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: 10px; color: var(--tx-mute); line-height: 1.7;
+}
+#calResult.show { display: block; }
+#calResult b { color: var(--mint); font-weight: 500; }
+#calResult .warn { color: var(--amber); }
+#calResult .err { color: var(--red); }
+
+/* ================= 对话面板 ================= */
+#chatPanel {
+  flex: 1; display: flex; flex-direction: column;
+  min-height: 160px;            /* ★ 兜底：任何尺寸下对话都不被操作舱挤没 */
+  padding: 10px 12px 12px;
+}
+#chatFlow {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 2px;
+}
+.msg { max-width: 88%; font-size: 13px; line-height: 1.65; padding: 9px 13px; word-break: break-word; user-select: text; -webkit-user-select: text; cursor: text; }
+/* 对话不用"气泡"，用操作记录式的方角条目 + 侧边发言标记（更贴仪器日志） */
+.msg.me { align-self: flex-end; background: var(--user-bub); color: var(--tx-hi);
+  border-radius: 0; border-right: 2px solid var(--accent); }
+.msg.ai { align-self: flex-start; background: var(--ai-bub); color: var(--tx);
+  border-radius: 0; border-left: 2px solid var(--line-2); }
+.msg.sys { align-self: center; background: none; color: var(--tx-mute); font-size: 10.5px; padding: 1px 0; letter-spacing: .3px; }
+.action-chip {
+  align-self: flex-start; display: flex; align-items: center; gap: 7px;
+  background: var(--bg-0); border: 1px solid var(--line);
+  border-radius: var(--r-md); padding: 7px 11px; max-width: 92%;
+}
+.action-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex-shrink: 0; }
+.action-chip.done .dot { background: var(--mint); }
+.action-chip .txt { font-family: var(--mono); font-size: 10px; color: var(--tx-mute); }
+.action-chip .st { font-size: 10px; color: var(--amber); margin-left: auto; }
+.action-chip.done .st { color: var(--mint); }
+
+#inputBar { display: flex; gap: 8px; align-items: center; flex-shrink: 0; margin-top: 10px; }
+#textBox {
+  flex: 1; min-width: 0; background: var(--bg-0); border: 1px solid var(--line);
+  border-radius: 0; padding: 11px 16px; font-size: 14px; color: var(--tx-hi);
+  outline: none; font-family: var(--sans);
+}
+#textBox::placeholder { color: var(--tx-mute); }
+#textBox:focus { border-color: var(--line-2); }
+#micBtn {
+  position: relative;
+  width: 42px; height: 42px; border-radius: 50%; border: none; flex-shrink: 0;
+  background: var(--mint); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  /* 弹性形变回弹（overshoot 曲线，按下缩小松手弹回） */
+  transition: transform .22s cubic-bezier(.34,1.56,.64,1), filter .15s, background .25s, box-shadow .25s;
+}
+#micBtn:active { transform: scale(.84); filter: brightness(1.15); }
+/* 点击波纹：一圈青色光环从按钮边缘扩散消失 */
+#micBtn.ripple::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 50%;
+  border: 2px solid var(--accent); pointer-events: none;
+  animation: micRipple .55s ease-out forwards;
+}
+@keyframes micRipple {
+  0%   { transform: scale(.92); opacity: .85; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+/* 录音态（M2 语音链驱动）：琥珀色 + 呼吸光晕 + 外扩脉冲环 */
+#micBtn.recording {
+  background: var(--amber);
+  animation: micBreath 1.4s ease-in-out infinite;
+}
+#micBtn.recording::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid var(--amber); pointer-events: none;
+  animation: micRing 1.4s ease-out infinite;
+}
+@keyframes micRing {
+  0%   { transform: scale(1);    opacity: .7; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+@keyframes micBreath {
+  /* 录音呼吸环：这是功能性的进行态指示，不是装饰性发光，故保留 */
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255,210,63,.45); }
+  50%      { box-shadow: 0 0 0 9px rgba(255,210,63,0); }
+}
+/* 进入语音模式：麦克风钮琥珀描边提示 */
+#micBtn.active {
+  background: var(--amber);
+}
+/* ---- 按住说话：语音模式下盖住输入框成为整条按住区 ---- */
+#inputBar { position: relative; }
+#holdTalk {
+  display: none;
+  position: absolute; left: 0; right: 50px; top: 0; bottom: 0;
+  align-items: center; justify-content: center;
+  border-radius: 0; border: 1px dashed var(--line-2);
+  background: var(--bg-0); color: var(--tx-mute);
+  font-size: 14px; cursor: pointer; user-select: none; -webkit-user-select: none;
+  touch-action: none; letter-spacing: 2px;
+  transition: background .15s, color .15s, border-color .15s;
+}
+#inputBar.voice #holdTalk { display: flex; }
+#inputBar.voice #textBox { opacity: .3; pointer-events: none; }
+/* 按住中：琥珀实底 + 图标化提示 */
+#holdTalk.down { background: var(--caution); border-color: var(--caution); color: var(--bg-0); }
+#holdTalk.down::after {
+  content: ''; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--bg-0); margin-left: 10px;
+  animation: micBreath 1s ease-in-out infinite;
+}
+/* 识别中：琥珀转柔和提示 */
+#inputBar.voice.thinking #holdTalk { background: var(--line-2); border-color: var(--line-2); color: var(--tx-mute); }
+
+/* ================= 设置抽屉 ================= */
+#settingsDrawer { position: fixed; inset: 0; z-index: 50; }
+#settingsDrawer.hidden { display: none; }
+.drawer-mask { position: absolute; inset: 0; background: rgba(0,0,0,.74); }
+.drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(400px, 88vw);
+  background: var(--bg-1); border-left: 1px solid var(--line-2);
+  padding: calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b));
+  overflow-y: auto; scrollbar-width: thin;
+}
+.drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-size: 16px; font-weight: 600; }
+#drawerClose { background: none; border: none; color: var(--tx-mute); font-size: 15px; cursor: pointer; padding: 4px 8px; }
+.sec { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.sec-title { font-size: 11px; font-weight: 600; color: var(--tx-mute); letter-spacing: 1.5px; margin-bottom: 6px; }
+.grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.drawer label { display: block; font-size: 11px; color: var(--tx-mute); margin: 10px 0 4px; }
+.drawer input {
+  width: 100%; background: var(--bg-0); border: 1px solid var(--line);
+  border-radius: var(--r-sm); padding: 11px 12px; color: var(--tx-hi); font-size: 13px;
+  font-family: var(--mono); outline: none;
+}
+.drawer input:focus { border-color: var(--line-2); }
+.mono-small { font-family: var(--mono); font-size: 11px; color: var(--tx-mute); line-height: 1.7; }
+.drawer-btn { width: 100%; margin-top: 10px; }
+
+/* ---------- 设置二级菜单（2026-09-20 重构）----------
+ * 一级项是一整行：左标题 / 右**状态摘要**。摘要必须显示 —— 用户看不出设置生效没有，
+ * 正是"设置形同虚设"的来源（旧版 open() 不回填 config 里的值，框是空的但 AI 能用）。 */
+/* 清除校准的两段式确认：第一下进入"待确认"——填危险色（与急停按下同款），
+   3s 后由 settings.js 自动撤销。破坏性操作不允许一键完成。 */
+#drawerCalClear.armed { background: var(--red-dim); border-color: var(--danger); color: var(--danger); }
+
+#setMenu { display: flex; flex-direction: column; }
+.set-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 15px 2px; background: none; border: none; border-bottom: 1px solid var(--line);
+  color: var(--tx-hi); font-family: var(--sans); font-size: 14px; cursor: pointer; text-align: left;
+}
+.set-item:active { background: var(--bg-2); }
+.set-k { flex: 0 0 auto; }
+.set-v {
+  flex: 1; min-width: 0; text-align: right; font-family: var(--mono); font-size: 10.5px;
+  color: var(--tx-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.set-a { flex: 0 0 auto; color: var(--tx-faint); font-size: 15px; }
+#drawerTitle { flex: 1; }
+#drawerBack {
+  background: none; border: none; color: var(--tx-mute); font-size: 20px;
+  line-height: 1; cursor: pointer; padding: 0 10px 0 0;
+}
+#drawerBack.hidden { display: none; }
+.set-note { font-size: 11px; color: var(--tx-mute); line-height: 1.75; margin: 2px 0 12px; }
+.set-fold {
+  width: 100%; margin-top: 14px; padding: 10px; text-align: left;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--tx-mute);
+  font-family: var(--sans); font-size: 11px; cursor: pointer;
+}
+.set-radio { display: flex; align-items: center; gap: 9px; padding: 12px 2px; font-size: 13px; color: var(--tx); }
+.drawer .set-radio input { width: auto; }
+
+/* ================= 操作页并排布局（容器查询：按操作舱自身宽度决定） =================
+ * 目标定位与校准已合并进同一页，不再用标签切换。
+ * 校准内容长、手动控制是方形 D-Pad —— 舱宽够时左右并排最省纵向空间；
+ * 手动控制再加 sticky 吸附，翻长候选星清单时 D-Pad 仍在手边。 */
+@container (min-width: 520px) {
+  /* 手动列必须给固定宽度：.ops-card 是 container-type 宿主（inline-size containment），
+     宽度不靠内容撑，用 auto 会塌缩成只剩内边距 */
+  #opsGrid { grid-template-columns: minmax(0, 1fr) 240px; align-items: start; }
+  #manualCard { position: sticky; top: 0; }
+}
+
+/* ---------- HUD 风格小标签（mono 大写宽字距，Figma 通用） ---------- */
+.hud-label {
+  display: block; font-family: var(--display); font-size: 10px; font-weight: 600;
+  letter-spacing: 2.6px; text-transform: uppercase; color: var(--tx-mute);
+  margin-bottom: 6px;
+}
+
+/* ---------- GOTO 目标行（Figma：输入 + GO） ---------- */
+.goto-row { display: flex; gap: 6px; margin-top: 12px; }
+#gotoInput {
+  flex: 1; min-width: 0; background: transparent;
+  border: 1px solid var(--line); padding: 8px 10px;
+  font-family: var(--mono); font-size: 11px; color: var(--tx-hi);
+  outline: none; border-radius: var(--r-sm);
+}
+#gotoInput::placeholder { color: var(--tx-mute); }
+#gotoInput:focus { border-color: var(--accent); }
+#gotoGo {
+  padding: 0 16px; border: 1px solid var(--accent); background: none;
+  color: var(--accent); font-family: var(--sans); font-size: 11px;
+  font-weight: 600; letter-spacing: 2.4px; cursor: pointer; border-radius: 0;
+}
+#gotoGo:active { background: var(--accent-dim); }
+
+/* ---------- 操作舱底部状态栏（Figma：脉冲点 + 设备名 + 跟踪态） ---------- */
+#opsStatus {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 6px 14px; border-top: 1px solid var(--line); background: var(--bg-1);
+  font-family: var(--mono); font-size: 10.5px; color: var(--tx-mute); letter-spacing: .5px;   /* L1：待机/转动中，观众会问"在转吗" */
+}
+#opsStatus .spacer { flex: 1; }
+.pulse {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: var(--tx-faint);
+}
+.pulse.on { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.pulse.amber { background: var(--caution); }   /* 发光已移除 */
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+#stTrack { color: var(--tx-mute); }
+#stTrack.on { color: var(--amber); }
+/* 手动接管：危险色，与「待机」(灰) / 「转动中」(琥珀) 三态可辨。
+   含义是"自动追踪已让路"，是需要用户知道并主动退出的模式态。 */
+#stTrack.hold { color: var(--danger); }
+
+/* ================= 断点 1：横屏（平板旋转 / 桌面预览） ================= */
+@media (min-aspect-ratio: 13/10) {
+  #app {
+    grid-template-areas:
+      "top  top"
+      "sky  side";
+    /* ★ 2026-09-20 收窄侧栏并固定上限。
+     *   旧版写 minmax(340px, 1fr)：1920 宽下 1fr 算成 721px，一个侧栏吃掉 37.5%
+     *   屏宽（星图被无谓压缩），而操作页内容只有约 400px 高 —— 右下出现约
+     *   420×700 的死区，约占全屏 21%。改为固定 380~440px 后死区降到 ~8%。 */
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 440px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  /* 横屏收起：侧栏隐藏，星图占满整行（左侧 sky 区含指向条） */
+  #app.side-closed {
+    grid-template-areas:
+      "top  top"
+      "sky  sky";
+  }
+  /* ★ 操作页改为纵向 flex 撑满侧栏，并把「手动控制」吸底。
+   *   横屏双手持机时拇指落在屏幕下方两角，旧版把 D-Pad 顶在侧栏顶端
+   *   （y≈210 / 屏高 1200），要抬手去够。吸底后 D-Pad 正落在右下拇指区；
+   *   多出来的纵向空间顺势给 D-Pad 放大触控目标（格子 90px）。 */
+  #opsGrid { display: flex; flex-direction: column; flex: 1; }
+  #manualCard { margin-top: auto; position: static; }
+  #dpad { max-width: 280px; }
+}
+
+/* ================= 断点 2：窄屏手机 ================= */
+@media (max-width: 599px) {
+  body { font-size: 13px; }
+  /* 操作页高度由 .right-page(flex) 承担，内容区内部滚动；对话页独占一屏 */
+  #chatPanel { min-height: 190px; }
+  #dpad { max-width: 176px; }   /* 行高由 aspect-ratio 接管；硬设行高会让格子变形 */
+  .msg { max-width: 94%; }
+  #brand { font-size: 13px; }
+  .chip { font-size: 10px; padding: 3px 8px; }
+}
+
+/* ================= 容器查询：面板按自身宽度自适应 ================= */
+@container (max-width: 260px) {
+  .cal-steps .cal-label { display: none; }
+  .panel-head { flex-wrap: wrap; }
+  .btn-row { flex-direction: column; }
+}
+@container (min-width: 420px) {
+  .panel { padding: 14px 18px; }
+  .panel-title { font-size: 12px; }
+}
+
+/* ================= 校准：主动选星清单 + 软件模拟（无云台先行验证） ================= */
+.cal-pick-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 10px 0 6px;
+}
+.cal-pick-head > span { font-size: 10px; color: var(--tx-mute); line-height: 1.4; }
+.btn-mini {
+  flex-shrink: 0; font-size: 10px; padding: 4px 10px; border-radius: var(--r-lg);
+  background: var(--bg-2); color: var(--accent); border: 1px solid var(--line); cursor: pointer;
+}
+.btn-mini:active { background: var(--bg-3); }
+
+.cal-star-list {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 132px; overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line); border-radius: var(--r-lg); padding: 6px;
+  background: var(--bg-0);
+}
+.cal-star-empty { font-size: 10px; color: var(--tx-mute); text-align: center; padding: 8px 4px; }
+.cal-star-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 8px; border-radius: var(--r-md); cursor: pointer;
+  background: var(--bg-1); border: 1px solid transparent;
+  font-size: 11px; color: var(--tx);
+}
+.cal-star-item:hover { background: var(--bg-2); }
+.cal-star-item.on { border-color: var(--accent); background: var(--bg-3); }
+.cal-star-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-star-item .pos { font-family: var(--mono); font-size: 9px; color: var(--tx-mute); white-space: nowrap; }
+.cal-star-item .pos b { color: var(--accent); font-weight: 600; }
+
+.cal-sim-row { margin: 8px 0 4px; }
+.toggle {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font-size: 11px; color: var(--tx); user-select: none;
+  /* 必须是绝对定位子项的包含块：否则隐藏的 input 会逃逸到初始包含块，
+     撑大 <html> 的 scrollHeight（伪纵向溢出），窄屏尤其明显 */
+  position: relative;
+}
+.toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.toggle .tg {
+  width: 34px; height: 18px; border-radius: 0; background: var(--bg-2);
+  border: 1px solid var(--line); position: relative; transition: background .15s; flex-shrink: 0;
+}
+.toggle .tg::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--tx-faint); transition: left .15s, background .15s;
+}
+.toggle input:checked + .tg { background: var(--accent-dim); border-color: var(--accent); }
+.toggle input:checked + .tg::after { left: 18px; background: var(--accent); }
+.toggle .tg-lab { color: var(--tx); }
+
+/* ★ 2026-11-27 修：开关被压成 2px 的一条线（实测 tg=2x15）。
+ *   原因：`.drawer label { display:block }`（上方 572 行，权重 0,2,1）
+ *   压过了 `.toggle { display:inline-flex }`（权重 0,1,0）——
+ *   开关失去 flex 上下文，34px 宽的 .tg 被 flex-shrink 挤到只剩边框。
+ *   所以这里必须把选择器写到 `.drawer .toggle`（权重 0,2,0 仍不够，故再补一层），
+ *   并显式锁住 .tg 尺寸。设置里的 6 个开关全走这条规则。 */
+.drawer .toggle,
+#settingsDrawer .toggle {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 12px; line-height: 1.5;
+  padding: 9px 0; margin: 0; cursor: pointer;
+}
+.drawer .toggle .tg,
+#settingsDrawer .toggle .tg {
+  width: 34px; height: 18px; flex: 0 0 34px; display: block;
+}
+.drawer .toggle .tg-lab,
+#settingsDrawer .toggle .tg-lab {
+  display: block; font-size: 12px; color: var(--tx);
+  white-space: normal; min-width: 0;
+}
+
+
+/* ===== 星座体系分段切换（2026-11-09，设置 → 星图显示）=====
+ * ★ 2026-11-27 修：这里原本直接写 `.seg { display:grid; grid-template-columns:1fr 1fr }`，
+ *   而 `.seg` 是**全局分段控件**（语速 / 读音纠正 / 校准模式 / 步进都用它，见上方 308 行）。
+ *   于是设置里的「语速」「读音纠正」这两个**三选项**控件被压成两列：
+ *   前两项占一行、第三项（快 / 关闭）孤零零掉到下一行（实测 173.5px×2 + 第三项换行）。
+ *   现在只给「星座体系」这张卡片式切换单独一个类，不再污染通用 .seg。 */
+.seg-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
+.seg-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 12px 10px; border-radius: 12px; cursor: pointer;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14);
+  color: var(--tx); font-size: 14px; font-weight: 600; line-height: 1.25;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.seg-btn small { font-size: 11px; font-weight: 400; color: var(--tx-mute); }
+.seg-btn.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--accent); color: #fff;
+}
+.seg-btn.on small { color: #fff; opacity: .8; }

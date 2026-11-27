@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>冷湖天文 · 观星</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="lite/lite.css?v=f9ef78f5">
+</head>
+<body>
+
+<!-- ===================================================================
+     冷湖天文 · 观星版 —— 独立宿主页
+     -------------------------------------------------------------------
+     目标只有一句：**把星空呈现做到最好**。
+
+     所以这一页刻意不加载控制版的 ui.js / main.js / settings.js ——
+     那三个文件与云台、校准、语音、对话深度耦合（getElementById('dpadAz')、
+     Ble.isConnected()、Voice.startRecord() …），打桩绕过只会留坑。
+     这里只留四样东西：
+       ① 全幅星图（skyview iframe，引擎能力一点不减）
+       ② 顶栏：品牌 + 搜索 + 设置（观测地 / 星图显示）
+       ③ 底部资料条：点中什么天体就说什么
+       ④ 设置抽屉：观测地、星座体系、六个显示开关
+
+     ★ 零联网：本页不引用 api-cloud.js / voice.js / config.local.js，
+       所以安装包里没有任何 API 地址与密钥，断网也能完整使用。
+     =================================================================== -->
+
+<div id="app">
+
+  <!-- 顶栏 -->
+  <header id="topbar">
+    <span id="brand"><span class="brand-mark"></span>冷湖天文<span class="brand-sub">观星</span></span>
+
+    <div id="searchWrap">
+      <input id="searchInput" type="search" autocomplete="off" spellcheck="false"
+             placeholder="搜索星名 / 星官 / 行星（如 天狼星）">
+      <button id="searchGo" type="button" title="定位">定位</button>
+      <div id="searchSuggest" class="hidden"></div>
+    </div>
+
+    <span id="locChip" class="chip" title="观测地点（点右上设置可改）">定位中…</span>
+    <span class="spacer"></span>
+    <!-- 全屏：原来在底部资料条上，挪到顶栏（2026-11-28）。
+         底部那条只留资料，不再挂操作按钮 —— 它是"读"的地方，不是"按"的地方。 -->
+    <button id="btnFull" title="全屏">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M4 9.2V4h5.2M19.8 14.8V20h-5.2M14.8 4H20v5.2M9.2 20H4v-5.2"/>
+      </svg>
+    </button>
+    <button id="settingsBtn" title="设置">
+      <svg viewBox="0 0 24 24" width="14" height="14"><circle cx="12" cy="5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <!-- 星图：整幅，无任何悬浮控件、无任何文字条。
+       点中天体的资料由星图自带的右下角信息卡显示（见 lite.js 的 tidySkyFrame）。 -->
+  <div id="skyWrap">
+    <iframe id="skyFrame" src="skyview/index.html" allow="geolocation"></iframe>
+    <div id="skyLoad">星图加载中…</div>
+  </div>
+</div>
+
+<!-- ===================== 设置抽屉 ===================== -->
+<div id="drawer" class="hidden">
+  <div class="drawer-mask" id="drawerMask"></div>
+  <div class="drawer">
+    <div class="drawer-head">
+      <button id="drawerBack" class="hidden" title="返回">‹</button>
+      <span id="drawerTitle">设置</span>
+      <button id="drawerClose" title="关闭">✕</button>
+    </div>
+
+    <!-- 一级菜单 -->
+    <div id="setMenu">
+      <button class="set-item" data-page="loc">
+        <span class="set-k">观测地</span><span class="set-v" id="sumLoc">—</span><span class="set-a">›</span>
+      </button>
+      <button class="set-item" data-page="sky">
+        <span class="set-k">星图显示</span><span class="set-v" id="sumSky">—</span><span class="set-a">›</span>
+      </button>
+      <button class="set-item" data-page="about">
+        <span class="set-k">关于与数据来源</span><span class="set-v" id="sumAbout">—</span><span class="set-a">›</span>
+      </button>
+    </div>
+
+    <!-- 观测地 -->
+    <div class="set-page hidden" id="pageLoc">
+      <p class="set-note">决定星图里天体此刻的地平坐标。留空则用系统定位；系统定位不可用时回落到冷湖观测基地。</p>
+      <div class="grid-2col">
+        <div><label>纬度</label><input id="setLat" inputmode="decimal" placeholder="38.6069"></div>
+        <div><label>经度</label><input id="setLng" inputmode="decimal" placeholder="93.8961"></div>
+      </div>
+      <button class="btn-main drawer-btn" id="saveLoc">保存</button>
+      <button class="btn-ghost drawer-btn" id="useLenghu">用冷湖观测基地</button>
+      <button class="btn-ghost drawer-btn" id="useGps">用系统定位</button>
+    </div>
+
+    <!-- 星图显示 -->
+    <div class="set-page hidden" id="pageSky">
+      <div class="sec-title">星座体系</div>
+      <p class="set-note">点一下即生效，不需要保存。</p>
+      <div class="seg-cards" id="cultureSeg">
+        <button class="seg-btn" data-culture="chinese">中国星官<small>三垣二十八宿</small></button>
+        <button class="seg-btn" data-culture="western">西方星座<small>88 星座</small></button>
+      </div>
+      <p class="set-note" id="skyCultureState"></p>
+
+      <div class="sec-title" style="margin-top:18px;">星图显示</div>
+      <label class="toggle"><input type="checkbox" id="svLandscape"><span class="tg"></span><span class="tg-lab">地面（地平线 / 地景）</span></label>
+
+      <!-- 地面样式：开着地面时二选一。冷湖实景是真实全景，天空部分已做透明，
+           抬头不会挡星；深色地平线最干净，适合长时间观星。 -->
+      <div id="groundPick">
+        <div class="seg-cards" id="groundSeg" style="margin-top:8px;">
+          <button class="seg-btn" data-ground="zero">深色地平线<small>最干净</small></button>
+          <button class="seg-btn" data-ground="lenghu">冷湖实景<small>戈壁全景</small></button>
+        </div>
+        <p class="set-note" style="margin-top:4px;">「冷湖实景」是真实戈壁夜景全景，抬头时天空为透明，不遮挡星空。</p>
+      </div>
+      <label class="toggle"><input type="checkbox" id="svAtmosphere"><span class="tg"></span><span class="tg-lab">大气（天空亮度 / 暮光）</span></label>
+      <label class="toggle"><input type="checkbox" id="svConLines"><span class="tg"></span><span class="tg-lab">星座连线</span></label>
+      <label class="toggle"><input type="checkbox" id="svConLabels"><span class="tg"></span><span class="tg-lab">星座 / 星官名称</span></label>
+      <label class="toggle"><input type="checkbox" id="svConImages"><span class="tg"></span><span class="tg-lab">星座图</span></label>
+      <label class="toggle"><input type="checkbox" id="svConBounds"><span class="tg"></span><span class="tg-lab">星座边界</span></label>
+      <p class="set-note">全部即时生效。关掉「地面」就是纯星空。</p>
+
+      <div class="sec-title" style="margin-top:18px;">界面</div>
+      <!-- 资料卡：点中天体后右下角那张卡（星名 / 星等 / 坐标 / 照片）。
+           关掉后画面上只剩星空，一点文字都不留 —— 适合投影/长时间观星。 -->
+      <label class="toggle"><input type="checkbox" id="svInfoCard"><span class="tg"></span><span class="tg-lab">显示资料卡（点星后的天体信息）</span></label>
+      <p class="set-note">关掉后点星不再显示右下角那张卡，屏幕上只剩星空。定位、搜索照常可用。</p>
+    </div>
+
+    <!-- 关于 -->
+    <div class="set-page hidden" id="pageAbout">
+      <div class="mono-small" id="aboutVer">冷湖天文 · 观星</div>
+      <div class="sec-title" style="margin-top:16px;">数据来源与许可</div>
+      <div class="mono-small" id="aboutData"></div>
+      <p class="set-note" style="margin-top:14px;">
+        本版本只做观星呈现：不连接云台、不含 AI 与语音，包内没有任何密钥，断网可用。
+      </p>
+    </div>
+  </div>
+</div>
+
+<script src="js/core/bus.js?v=ce0dba47"></script>
+<script src="js/core/log.js?v=f822f61c"></script>
+<script src="js/core/store.js?v=74f418c1"></script>
+<script src="js/core/skytime.js?v=702b6112"></script>
+<script src="js/services/skyctl.js?v=6855daa4"></script>
+<script src="lite/lite.js?v=4e51973e"></script>
+</body>
+</html>
