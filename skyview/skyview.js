@@ -235,7 +235,11 @@
        *   （π Cephei / α UMa / β Ori），于是那些星标签只显示方框；
        *   放大后引擎改用拉丁拼写（Pi Cephei）就变英文 —— 用户报的
        *   「方框，点击/放大之后变英文」正是这个原因。 */
-      const font = 'fonts/NotoSansSC-Subset-bea20928.ttf'
+      /* ★ 2026-11-30 三次换名：补上补充平面生僻字（𫓧 U+2B4E7，钅+夫）。
+       *   星官「𫓧钺」「𫓧锧」里有它，但旧子集的字符收集只认 BMP 汉字区
+       *   （0x3400–0x9FFF），这个字在扩展 C 区（0x2B4E7）被过滤掉 ⇒ 方框。
+       *   全量字体里本来就有这个字形，属于子集生成规则漏了，不是字体缺点。 */
+      const font = 'fonts/NotoSansSC-Subset-3d5c6570.ttf'
       stel.setFont('regular', font, 1.38)
         .then(() => stel.setFont('bold', font, 1.38))
         .then(() => { post('font-ok', { font: font, tries: tries }) })
