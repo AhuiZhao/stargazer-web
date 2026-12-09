@@ -315,9 +315,9 @@
     applyView()
     setTimeout(applyView, 1500)
     setTimeout(applyView, 4000)
-    // 初始视野：北天 45° 高空
+    // 初始视野：北天 20° 低空（能看到地平线与戈壁地形）
     lookAtAzAlt(params.get('az') != null ? parseFloat(params.get('az')) : 0,
-                params.get('alt') != null ? parseFloat(params.get('alt')) : 45, 0.1)
+                params.get('alt') != null ? parseFloat(params.get('alt')) : 20, 0.1)
     stel.zoomTo(80 * Math.PI / 180, 0.5)
     $('#loc-label').textContent = '📍 ' + (Math.abs(obs.latitude) * 180 / Math.PI).toFixed(2) + '°N'
   }
