@@ -165,7 +165,7 @@
      * （脚本 scripts/gen-landscape-hips.py 只留地平线以下），所以抬头不会挡星。
      * ★ 2026-12-03 用户定案：默认就用冷湖地形（lenghu），不再用零地平线。
      *   zero / guereins 仍保留为可切换数据源。 */
-    core.landscapes.addDataSource({ url: base + 'landscapes/lenghu-gobi', key: 'lenghu' })
+    core.landscapes.addDataSource({ url: base + 'landscapes/lenghu-gobi-v2', key: 'lenghu' })
     core.landscapes.current_id = 'lenghu'
     /* 银河层：`surveys/milkyway`（Stellarium 官方包，只有 order0）。
      *
