@@ -41,7 +41,8 @@ window.Store = (function () {
   /* 地面默认**开**（2026-11-12 用户要求「加上地面」）：用零地平线，只在地平线
    * 以下铺深色，不遮挡星空；要实拍全景去设置里换 guereins。 */
   skyLandscape: true, skyAtmosphere: false,
-  skyConLines: true, skyConLabels: true,
+  /* ★ 2026-12-09 用户定案：默认不画星座连线，星名保留。 */
+  skyConLines: false, skyConLabels: true,
   skyConImages: false, skyConBounds: false,
     /* 点星即讲（2026-10-10）：在星图上点一颗星，助手用**本地资料**讲一句
      *（不调模型、不联网）。顶栏那个开关控制它；默认开。
@@ -53,13 +54,15 @@ window.Store = (function () {
    *   所以把「地面」默认改成开之后，老安装仍是 false —— 而那个 false 是
    *   上一版默认值写进去的，不是用户选的。v1 无版本号 ⇒ 迁移一次；
    *   用户之后主动关掉会带 v2 存盘，不再迁移。 */
-  const SETTINGS_VERSION = 2;
+  const SETTINGS_VERSION = 3;
   function getSettings () {
     const raw = get('settings', {});
     const s = Object.assign({}, DEFAULTS, raw);
-    if (!raw || !raw.settingsVersion) {
-      /* 迁移只做一次并落盘：否则每次读都会把用户后来手动关掉的地面又扳回开。 */
+    if (!raw || !raw.settingsVersion || raw.settingsVersion < SETTINGS_VERSION) {
+      /* 迁移只做一次并落盘：否则每次读都会把用户后来手动关掉的开关又扳回去。
+       * v3：默认改为不画星座连线。 */
       s.skyLandscape = DEFAULTS.skyLandscape;
+      s.skyConLines = DEFAULTS.skyConLines;
       s.settingsVersion = SETTINGS_VERSION;
       set('settings', s);
     }

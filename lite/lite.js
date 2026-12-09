@@ -519,7 +519,7 @@
         }
         applyView();
         syncDrawer();
-        flash(key === 'lenghu' ? '地面已换成「冷湖实景」' : '地面已换成「深色地平线」');
+        flash(key === 'lenghu' ? '地面已换成「戈壁示意」' : '地面已换成「深色地平线」');
       });
     }
 
@@ -557,17 +557,21 @@
    *   （DEFAULTS 在 skyctl 里，但 lite.js 的 syncDrawer 直接 !!s[key] 判空）。
    *   实测症状：界面显示"星座图/边界"未勾选，画面里却出现星座人物图 ——
    *   显示与行为不一致，观星时非常干扰。
-   *   所以这里显式给出观星版的默认值（图/边界关、连线与名称开），
+   *   所以这里显式给出观星版的默认值（图/边界/连线关，名称开），
    *   用户改过就以 Store 为准。 */
   const VIEW_FALLBACK = {
-    skyConLines: true, skyConLabels: true,
+    skyConLines: false, skyConLabels: true,
     skyConImages: false, skyConBounds: false,
     skyAtmosphere: false, skyLandscape: true
   };
 
   function viewState () {
     const s = (window.Store && Store.getSettings) ? Store.getSettings() : {};
+    /* ★ 2026-12-09：宿主可用 ?lines=0/1 强制指定是否画星座连线。
+     *   SmartLab 通过 root URL 传 lines=0，避免用户旧 localStorage 把连线又打开。 */
+    const qLines = new URLSearchParams(location.search).get('lines');
     const pick = function (k) {
+      if (k === 'skyConLines' && (qLines === '0' || qLines === '1')) return qLines === '1';
       return (s[k] === undefined || s[k] === null) ? VIEW_FALLBACK[k] : !!s[k];
     };
     return {
