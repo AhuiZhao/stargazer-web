@@ -54,15 +54,17 @@ window.Store = (function () {
    *   所以把「地面」默认改成开之后，老安装仍是 false —— 而那个 false 是
    *   上一版默认值写进去的，不是用户选的。v1 无版本号 ⇒ 迁移一次；
    *   用户之后主动关掉会带 v2 存盘，不再迁移。 */
-  const SETTINGS_VERSION = 3;
+  const SETTINGS_VERSION = 4;
   function getSettings () {
     const raw = get('settings', {});
     const s = Object.assign({}, DEFAULTS, raw);
     if (!raw || !raw.settingsVersion || raw.settingsVersion < SETTINGS_VERSION) {
       /* 迁移只做一次并落盘：否则每次读都会把用户后来手动关掉的开关又扳回去。
-       * v3：默认改为不画星座连线。 */
+       * v3：默认改为不画星座连线。
+       * v4：默认地面改为「戈壁地形」（旧版默认 zero 会盖住新默认）。 */
       s.skyLandscape = DEFAULTS.skyLandscape;
       s.skyConLines = DEFAULTS.skyConLines;
+      s.skyGroundStyle = 'lenghu';
       s.settingsVersion = SETTINGS_VERSION;
       set('settings', s);
     }

@@ -320,19 +320,21 @@
   ];
 
   /* ---------- 地面样式（2026-11-27）----------
-   * 「地面」不只是一个开关：关掉是纯星空，开着可以是**深色地平线**（zero，
-   * 默认、最干净）或**冷湖实景全景**（真实戈壁地貌，天空已做透明）。
+   * 「地面」不只是一个开关：关掉是纯星空，开着可以是**戈壁地形**（lenghu，
+   * 默认；CC0 示意素材，天空已做透明）或**深色地平线**（zero，最干净）。
    *
    * ★ 2026-11-28：夜间发黑已在**引擎侧**根治（landscape.c 的
    *   get_global_brightness 加了 0.55 夜间下限），所以这里回到单份数据
    *   `lenghu`，不再需要 `lenghu-night` 那种"数据侧预提亮"的补丁。
    *   （预提亮的做法会把天空和过曝一起带上去，属于打补丁盖根因。） */
-  const GROUND_DEFAULT = 'zero';
+  const GROUND_DEFAULT = 'lenghu';
   const GROUND_REAL = 'lenghu';
 
   function groundStyle () {
     const s = (window.Store && Store.getSettings) ? Store.getSettings() : {};
-    return s.skyGroundStyle === 'lenghu' ? GROUND_REAL : GROUND_DEFAULT;
+    /* ★ 2026-12-09 用户定案：默认就是戈壁地形；只有用户显式选过「深色地平线」
+     *   才用 zero。旧版本存下的 skyGroundStyle 缺失时也回到戈壁。 */
+    return s.skyGroundStyle === 'zero' ? 'zero' : GROUND_REAL;
   }
 
   /** 把地面样式下发给星图。只在「地面」开关开着时生效。
@@ -613,16 +615,32 @@
     const fb = $('btnFull');
     if (fb) {
       fb.onclick = function () {
-        if (!document.fullscreenElement) {
-          const el = document.documentElement;
-          (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
-        } else {
-          (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+        const el = document.documentElement;
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!fsEl) {
+          /* ★ 2026-12-09：IDE 内嵌浏览器（Electron）拒绝标准 requestFullscreen，
+           *   且拒绝后 user activation 已丢失；Electron 里直接走 webkit 前缀。
+           *   Android WebView / 桌面 Chrome 仍走标准 API。 */
+          if (/Electron/i.test(navigator.userAgent) && el.webkitRequestFullscreen) {
+            try { el.webkitRequestFullscreen(); return } catch (e) { /* 继续 */ }
+          }
+          if (el.requestFullscreen) {
+            const p = el.requestFullscreen();
+            if (p && p.catch) p.catch(function () { /* 保持原状 */ });
+          } else if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+          }
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen();
         }
       };
-      document.addEventListener('fullscreenchange', function () {
-        fb.classList.toggle('on', !!document.fullscreenElement);
-      });
+      const sync = function () {
+        fb.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement));
+      };
+      document.addEventListener('fullscreenchange', sync);
+      document.addEventListener('webkitfullscreenchange', sync);
     }
   }
 
