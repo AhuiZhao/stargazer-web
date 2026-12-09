@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>SkyView · 星空指星</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="skyview.css?v=2b0cb37f">
+<link rel="stylesheet" href="skyview.css?v=4396a5e1">
 </head>
 <body>
 
@@ -22,7 +22,12 @@
 
 <!-- ===== 顶部栏 ===== -->
 <div id="topbar">
-  <div id="brand">SkyView <span class="brand-sub">星空指星</span></div>
+  <button id="settings-btn" title="星图设置" aria-label="星图设置">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 4.5l1.7 1.7m11.6 11.6 1.7 1.7M2.8 12h2.4m18.8 0h-2.4M4.5 19.5l1.7-1.7M17.8 6.2l1.7-1.7"/></svg>
+  </button>
+  <button id="fullscreen-btn" title="全屏" aria-label="全屏">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg>
+  </button>
   <div id="searchwrap">
     <input id="search" type="text" placeholder="搜索星星… 如 织女 / Vega / HIP 91262" autocomplete="off">
     <div id="search-results"></div>
@@ -31,6 +36,22 @@
     <span id="loc-label"></span>
     <span id="time-label"></span>
   </div>
+</div>
+
+<!-- ===== 星图设置（在星图内部，全屏时仍可用） ===== -->
+<div id="settings-panel" class="hidden">
+  <div class="sp-head"><b>星图设置</b><button id="settings-close" title="收起">×</button></div>
+  <label class="sp-row"><span>星座连线</span><input type="checkbox" data-tool="cst-lines"></label>
+  <label class="sp-row"><span>星座图案</span><input type="checkbox" data-tool="cst-art"></label>
+  <label class="sp-row"><span>地面</span><input type="checkbox" data-tool="landscape"></label>
+  <label class="sp-row"><span>大气</span><input type="checkbox" data-tool="atmosphere"></label>
+  <label class="sp-row"><span>深空天体</span><input type="checkbox" data-tool="dsos"></label>
+  <div class="sp-label">地景</div>
+  <div class="sp-seg">
+    <button data-landscape="lenghu" title="CC0 示意素材，非冷湖实拍">戈壁示意</button>
+    <button data-landscape="zero">简洁地景</button>
+  </div>
+  <button id="settings-full" class="sp-full">进入 / 退出全屏</button>
 </div>
 
 <!-- ===== 左侧工具栏 ===== -->
@@ -101,7 +122,7 @@
       <button id="cal-connect" class="cal-btn">连接云台</button>
       <button id="cal-disconnect" class="cal-btn hidden">断开</button>
     </div>
-    <div id="cal-status" class="cal-muted">未连接。需 Chrome/Edge + 蓝牙权限。</div>
+    <div id="cal-status" class="cal-muted"></div>
   </div>
 
   <div id="cal-telemetry" class="cal-sec cal-muted hidden"></div>
@@ -158,6 +179,6 @@
 <script src="data/constellations.js?v=1da9e35c"></script>
 <script src="astro.js?v=fb5d6eeb"></script>
 <script src="ble.js?v=2c47401f"></script>
-<script src="skyview.js?v=deb8e572"></script>
+<script src="skyview.js?v=3ff8b850"></script>
 </body>
 </html>

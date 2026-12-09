@@ -163,9 +163,10 @@
     core.landscapes.addDataSource({ url: '', key: 'zero' })
     /* 冷湖实景地景（2026-11-27）：真实全景，天空部分已做透明
      * （脚本 scripts/gen-landscape-hips.py 只留地平线以下），所以抬头不会挡星。
-     * 默认仍用 zero（最干净）；设置里可切到 lenghu。 */
+     * ★ 2026-12-03 用户定案：默认就用冷湖地形（lenghu），不再用零地平线。
+     *   zero / guereins 仍保留为可切换数据源。 */
     core.landscapes.addDataSource({ url: base + 'landscapes/lenghu', key: 'lenghu' })
-    core.landscapes.current_id = 'zero'
+    core.landscapes.current_id = 'lenghu'
     /* 银河层：`surveys/milkyway`（Stellarium 官方包，只有 order0）。
      *
      * ★ 2026-11-26 曾换成自建 `surveys/milkyway-hi`（NASA 8k 切片，order0..1），
@@ -288,9 +289,10 @@
      *   引擎 constellations.c:985-988 把 lines/labels/images/bounds **全部初始化为
      *   false**，不是 true。所以"没下发"不能等同于"保持引擎默认"——保持默认就等于
      *   整片天空没有星座连线、没有星名（真机上表现为"中文星名没了"）。
-     *   本项目的既定默认：连线 + 标签开，艺术图/边界关。宿主显式下发的值优先。 */
+     *   ★ 2026-12-09 用户定案：默认不画星座连线，星名保留，艺术图/边界关。
+     *   宿主显式下发的值优先。 */
     const VIEW_DEFAULTS = { landscape: true, atmosphere: false,
-                            lines: true, labels: true, images: false, bounds: false }
+                            lines: false, labels: true, images: false, bounds: false }
     const applyView = function () {
       const v = window.__viewOpts || {}
       const pick = (k) => (k in v) ? !!v[k] : VIEW_DEFAULTS[k]
@@ -2186,16 +2188,42 @@
     'dsos': m => !!m.core.dsos.visible
   }
 
+  /** 全屏：必须由星图自己的文档发起。
+   *  ★ 2026-12-09：跨域 iframe 由父页面调 `iframe.requestFullscreen()` 会被浏览器
+   *   以 "Permissions check failed" 拒绝（实测），所以全屏按钮必须放在星图内部，
+   *   在 iframe 文档里调 requestFullscreen；父页面只提供 allow="fullscreen"。 */
+  function toggleFullscreen () {
+    const el = document.documentElement
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement
+    if (fsEl) {
+      if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen()
+      } else if (document.exitFullscreen) {
+        const p = document.exitFullscreen()
+        if (p && p.catch) p.catch(function () { /* 保持原状 */ })
+      }
+      return
+    }
+    /* ★ 2026-12-09：IDE 内嵌浏览器（Electron）会以 "Permissions check failed"
+     *   拒绝标准 requestFullscreen，且拒绝后 user activation 已丢失，再回调前缀也无效。
+     *   只在 Electron 里优先用 webkit 前缀；Android WebView / 桌面 Chrome 仍走标准 API。 */
+    if (/Electron/i.test(navigator.userAgent) && el.webkitRequestFullscreen) {
+      try { el.webkitRequestFullscreen(); return } catch (e) { /* 继续试标准 API */ }
+    }
+    if (el.requestFullscreen) {
+      const p = el.requestFullscreen()
+      if (p && p.catch) p.catch(function () { /* 保持原状 */ })
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen()
+    }
+  }
+
   function bindUI () {
     // 工具栏
     document.querySelectorAll('.tool-btn[data-key]').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.key
-        if (key === 'fullscreen') {
-          if (document.fullscreenElement) document.exitFullscreen()
-          else document.documentElement.requestFullscreen()
-          return
-        }
+        if (key === 'fullscreen') { toggleFullscreen(); return }
         if (TOOL_PROPS[key]) {
           TOOL_PROPS[key](stel)
           refreshToolState()
@@ -2203,6 +2231,38 @@
         }
       })
     })
+    // 星图设置面板：放在星图内部，真全屏后依然能改开关
+    const panel = $('#settings-panel')
+    const syncPanel = function () {
+      if (!panel || !window.SkyView) return
+      panel.querySelectorAll('input[data-tool]').forEach(function (input) {
+        const on = window.SkyView.toolState(input.dataset.tool)
+        if (on != null) input.checked = on
+      })
+      const lg = window.SkyView.getLandscape ? window.SkyView.getLandscape() : null
+      panel.querySelectorAll('[data-landscape]').forEach(function (b) {
+        b.classList.toggle('on', b.dataset.landscape === lg)
+      })
+    }
+    $('#settings-btn').addEventListener('click', function () {
+      panel.classList.toggle('hidden')
+      if (!panel.classList.contains('hidden')) syncPanel()
+    })
+    $('#settings-close').addEventListener('click', function () { panel.classList.add('hidden') })
+    panel.querySelectorAll('input[data-tool]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        window.SkyView.setTool(input.dataset.tool, input.checked)
+        syncPanel()
+      })
+    })
+    panel.querySelectorAll('[data-landscape]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        window.SkyView.setLandscape(b.dataset.landscape)
+        syncPanel()
+      })
+    })
+    $('#settings-full').addEventListener('click', toggleFullscreen)
+    $('#fullscreen-btn').addEventListener('click', toggleFullscreen)
     // 搜索
     $('#search').addEventListener('input', e => openSearch(e.target.value))
     $('#search').addEventListener('keydown', e => {
@@ -2274,6 +2334,9 @@
       case 'setTool':
         // 工具栏开关（宿主用直调，这个分支供纯 postMessage 场景）
         if (window.SkyView && window.SkyView.setTool) window.SkyView.setTool(msg.key, msg.on)
+        break
+      case 'setLandscape':
+        if (window.SkyView && window.SkyView.setLandscape) window.SkyView.setLandscape(msg.key)
         break
       case 'gotoRaDec':
         // RA(小时)/DEC(度) 直接定位（宿主 GOTO 输入的数字对格式）
@@ -2806,8 +2869,8 @@
       return hits.slice(0, 2);
     },
     /** 切换地景（2026-11-27 新增）。key: 'zero' | 'lenghu' | 'guereins'
-     *  zero  = 只在地平线以下铺一层深色（最干净，默认）
-     *  lenghu = 冷湖实景全景（天空已透明，抬头不挡星）
+     *  lenghu = 冷湖实景全景（天空已透明，抬头不挡星；默认）
+     *  zero  = 只在地平线以下铺一层深色（最干净）
      *  返回是否切换成功。 */
     setLandscape: function (key) {
       if (!stel) return false
